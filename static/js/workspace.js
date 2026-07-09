@@ -15,8 +15,14 @@ const _FOLDER_SVG = '<svg class="workspace-row-icon" width="15" height="15" view
 let _modal = null;
 let _curPath = '';
 
+/** Persisted key for the current "last used" workspace (fallback only).
+ * The authoritative workspace lives on the session DB row; this key is
+ * only used as a transient cache so the pill can update before the session
+ * list returns. */
+const _LOCAL_KEY = KEYS.WORKSPACE;
+
 export function getWorkspace() {
-  return Storage.get(KEYS.WORKSPACE, '') || '';
+  return Storage.get(_LOCAL_KEY, '') || '';
 }
 
 function _basename(p) {
@@ -58,9 +64,34 @@ export function applyMode(_mode) {
 }
 
 export function setWorkspace(path) {
-  if (path) Storage.set(KEYS.WORKSPACE, path);
-  else Storage.remove(KEYS.WORKSPACE);
+  if (path) Storage.set(_LOCAL_KEY, path);
+  else Storage.remove(_LOCAL_KEY);
   syncWorkspaceIndicator(path || '');
+  // Persist to the current session DB row so it survives across tabs/reloads.
+  _persistWorkspaceToSession(path);
+}
+
+/** Fire-and-forget: write the workspace value to the session DB row. */
+async function _persistWorkspaceToSession(path) {
+  const sid = window.__currentSessionId;
+  if (!sid) return;
+  try {
+    await fetch(`${API_BASE}/api/session/${sid}/workspace`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ workspace: path || '' }),
+      credentials: 'same-origin',
+    });
+  } catch (_) { /* best-effort */ }
+}
+
+/** Called when the active session changes — sync the pill from the session's
+ * stored workspace instead of the global localStorage value. */
+export function syncFromSession(sessionData) {
+  const ws = sessionData?.workspace || '';
+  if (ws) Storage.set(_LOCAL_KEY, ws);
+  else Storage.remove(_LOCAL_KEY);
+  syncWorkspaceIndicator(ws);
 }
 
 /**

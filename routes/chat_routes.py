@@ -492,9 +492,22 @@ def setup_chat_routes(
         plan_mode = False
         chat_mode = str(form_data.get("mode", "")).lower()  # 'chat' or 'agent'
         # Workspace: confine the agent's file/shell tools to this folder.
-        workspace, workspace_rejected = _resolve_request_workspace(
-            request, form_data.get("workspace")
-        )
+        # Per-session isolation: first load the workspace stored in the session
+        # DB row, then allow the form to override it (for set/clear actions).
+        _saved_ws = ""
+        if session:
+            _ws_db = SessionLocal()
+            try:
+                _ws_row = _ws_db.query(DBSession.workspace).filter(DBSession.id == session).first()
+                if _ws_row and _ws_row.workspace:
+                    _saved_ws = _ws_row.workspace
+            finally:
+                _ws_db.close()
+        # Form value if explicitly sent, otherwise fall back to the session's saved workspace.
+        # Use 'in' check (not truthy) so an explicit empty string ("clear workspace") wins.
+        _ws_form = form_data.get("workspace") if "workspace" in form_data else None
+        _ws_raw = (_ws_form if _ws_form is not None else _saved_ws or "").strip()
+        workspace, workspace_rejected = _resolve_request_workspace(request, _ws_raw)
         # Plan mode is a modifier on agent mode — it only makes sense with tools.
         if plan_mode:
             chat_mode = "agent"

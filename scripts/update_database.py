@@ -155,6 +155,16 @@ def update_database():
             """))
             conn.commit()
         
+        # Add workspace column for per-session workspace isolation
+        if not check_column_exists(engine, 'sessions', 'workspace'):
+            print("Adding workspace column...")
+            if db_path:  # SQLite
+                add_column_sqlite(db_path, 'sessions', 'workspace', 'TEXT', "NULL")
+            else:  # Other databases
+                with engine.connect() as conn:
+                    conn.execute(text("ALTER TABLE sessions ADD COLUMN workspace TEXT DEFAULT NULL"))
+                    conn.commit()
+        
         print("Database update completed successfully!")
         
     except Exception as e:

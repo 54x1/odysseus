@@ -1181,6 +1181,15 @@ function _renderSessionListImpl() {
     }
   });
 
+  // Inject empty project folders from _projectsCache so newly created projects
+  // appear even before any session is assigned to them.
+  if (_projectsCache && _projectsCache.length) {
+    _projectsCache.forEach(p => {
+      const pfolder = "project:" + p.slug;
+      if (!folders[pfolder]) folders[pfolder] = [];
+    });
+  }
+
   // Move starred sessions to top of each group, preserving relative order
   const starPartition = (arr) => {
     const starred = arr.filter(s => s.is_important);
@@ -1256,6 +1265,22 @@ function _renderSessionListImpl() {
     countSpan.className = 'folder-count';
     countSpan.textContent = `(${folders[folderName].length})`;
     header.appendChild(countSpan);
+
+    // New chat button — only for project folders
+    if (_isProject) {
+      const newChatBtn = document.createElement('button');
+      newChatBtn.className = 'folder-new-chat-btn';
+      newChatBtn.textContent = '+';
+      newChatBtn.title = 'New chat in this project';
+      newChatBtn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        // Store the target folder so the brand button handler picks it up
+        sessionStorage.setItem('ody-pending-folder', folderName);
+        const brandBtn = document.getElementById('sidebar-brand-btn');
+        if (brandBtn) brandBtn.click();
+      });
+      header.appendChild(newChatBtn);
+    }
 
     // Delete folder button — only for non-project folders
     if (!_isProject) {
@@ -1883,6 +1908,7 @@ export async function selectSession(id, { keepSidebar = false, showLoading = tru
       try { window.documentModule.clearSelection(); } catch {}
     }
     currentSessionId = id;
+    window.__currentSessionId = id;
     // Identify Assistant / task-output sessions so we don't "trap" the user
     // there on return. Skipped from both `lastSessionId` persistence and the
     // URL hash — the user complained that coming back to Odysseus kept
@@ -1903,6 +1929,14 @@ export async function selectSession(id, { keepSidebar = false, showLoading = tru
       if (presetsModule && presetsModule.onSessionSwitch) presetsModule.onSessionSwitch(id);
     } catch (e) {}
     const meta = sessions.find(s => s.id === id);
+
+    // Sync workspace from the session's stored value (per-chat isolation)
+    try {
+      const workspaceModule = window.workspaceModule || (await import('./workspace.js')).default;
+      if (workspaceModule && workspaceModule.syncFromSession) {
+        workspaceModule.syncFromSession(meta || {});
+      }
+    } catch (e) { /* best-effort */ }
 
     // Detach any in-flight stream to background instead of aborting
     try {
@@ -2695,6 +2729,9 @@ function _initAllDropdowns() {
     getPendingChat: () => _pendingChat,
     setPendingChat: (v) => { _pendingChat = v; },
     createDirectChat,
+  loadProjects,
+  createProject,
+  assignSessionToProject,
   });
   _initDropdownDismiss();
   _initBulkSelect();
@@ -3562,6 +3599,9 @@ const sessionModule = {
   loadSessions,
   selectSession,
   createDirectChat,
+  loadProjects,
+  createProject,
+  assignSessionToProject,
   materializePendingSession,
   hasPendingChat,
   getPendingChat,

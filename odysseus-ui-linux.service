@@ -1,0 +1,22 @@
+[Unit]
+Description=Odysseus UI
+After=network.target
+
+[Service]
+Type=simple
+User=mycloudide
+WorkingDirectory=/home/mycloudide/odysseus
+ExecStart=/usr/bin/python3 -m uvicorn app:app --port 7000 --host 127.0.0.1
+Restart=always
+RestartSec=3
+EnvironmentFile=-/home/mycloudide/odysseus/.env
+
+# Security hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/mycloudide/odysseus/data /home/mycloudide/odysseus/logs
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

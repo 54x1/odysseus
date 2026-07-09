@@ -1109,10 +1109,10 @@ import { wireArrowUpRecall, getLastUserMessageFromChatHistory } from './composer
       if (isIncognito) {
         fd.append('incognito', 'true');
       }
-      const _ws = (Storage.KEYS && Storage.get(Storage.KEYS.WORKSPACE, '')) || '';
-      if (_ws) {
-        fd.append('workspace', _ws);
-      }
+      // Per-session workspace: read from the session data (authoritative),
+      // not global localStorage (which is only a transient cache).
+      const _ws = (session && session.workspace) || '';
+      fd.append('workspace', _ws);
       if (presetsModule.getSelectedPreset()) {
         fd.append('preset_id', presetsModule.getSelectedPreset());
       }
